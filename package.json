@@ -1,0 +1,23 @@
+{
+  "name": "virtual-try-on",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mediapipe/pose": "^0.5.1675469404",
+    "kalidokit": "^1.1.5",
+    "three": "^0.182.0",
+    "vue": "^3.5.24"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.18",
+    "@vitejs/plugin-vue": "^6.0.1",
+    "tailwindcss": "^4.1.18",
+    "vite": "^7.2.4"
+  }
+}
