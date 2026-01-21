@@ -159,17 +159,6 @@ const containerStyle = computed(() => {
       :debug-mode="debugMode"
       @toggle-debug="toggleDebugMode"
     />
-    
-    <!-- Instructions Panel -->
-    <div class="ui-panel instructions-panel">
-      <h3 class="text-sm font-semibold text-white/90 mb-2">📋 Instructions</h3>
-      <ul class="text-xs text-white/60 space-y-1">
-        <li>• Allow camera access when prompted</li>
-        <li>• Stand back so your upper body is visible</li>
-        <li>• Move slowly for best tracking</li>
-        <li>• Enable Debug Mode to see skeleton</li>
-      </ul>
-    </div>
   </div>
 </template>
 
