@@ -161,8 +161,13 @@ export class ThreeScene {
         (gltf) => {
           this.model = gltf.scene;
 
-          // --- SỬA LỖI 1: Reset Scale về 1 (tùy file, nhưng thử 1 trước) ---
-          this.model.scale.set(1, 1, 1);
+          // --- FIX 1: Điều chỉnh hướng model ---
+          // Scale X = -1 để mirror (khớp với webcam đang bị mirror)
+          this.model.scale.set(-1, 1, 1);
+
+          // Xoay model -90 độ trên trục X để đầu hướng lên (thay vì hướng camera)
+          this.model.rotation.x = -Math.PI / 2;
+
           // Hạ thấp xuống một chút để thấy chân
           this.model.position.set(0, -1, 0);
 
@@ -359,52 +364,98 @@ export class ThreeScene {
   }
 
   /**
-     * Update model position based on hip landmarks
-    //  */
+   * Update model position and scale to align with body landmarks
+   * Căn chỉnh model dựa trên điểm VAI (không phải tâm torso)
+   */
   updateHipPosition(landmarks, videoWidth, videoHeight) {
     if (!this.model) return;
 
-    // Get landmarks for positioning
-    const leftHip = landmarks[23];
-    const rightHip = landmarks[24];
+    // Get key landmarks
     const leftShoulder = landmarks[11];
     const rightShoulder = landmarks[12];
+    const leftHip = landmarks[23];
+    const rightHip = landmarks[24];
+    const leftElbow = landmarks[13];
+    const rightElbow = landmarks[14];
+    const leftWrist = landmarks[15];
+    const rightWrist = landmarks[16];
 
-    if (!leftHip || !rightHip || !leftShoulder || !rightShoulder) return;
+    if (!leftShoulder || !rightShoulder) return;
 
-    // Calculate torso center (between shoulders and hips)
-    const shoulderCenterX = (leftShoulder.x + rightShoulder.x) / 2;
-    const shoulderCenterY = (leftShoulder.y + rightShoulder.y) / 2;
-    const hipCenterX = (leftHip.x + rightHip.x) / 2;
-    const hipCenterY = (leftHip.y + rightHip.y) / 2;
+    // Check visibility của vai (quan trọng nhất)
+    const shoulderVisibility = ((leftShoulder.visibility || 0) + (rightShoulder.visibility || 0)) / 2;
+    if (shoulderVisibility < 0.5) return;
 
-    // Use torso center for position
-    const torsoCenterX = (shoulderCenterX + hipCenterX) / 2;
-    const torsoCenterY = (shoulderCenterY + hipCenterY) / 2;
+    // === CAMERA SETTINGS ===
+    const frustumSize = 2;
+    const aspect = this.width / this.height;
 
-    // Convert to Three.js coordinates (-1 to 1 range)
-    const x = (torsoCenterX - 0.5) * 2;
-    const y = -(torsoCenterY - 0.5) * 2; // Push shirt down to not cover face
+    // === TÍNH TOÁN VỊ TRÍ VAI THỰC (normalized -> Three.js) ===
+    const leftShoulderScreen = {
+      x: (leftShoulder.x - 0.5) * frustumSize * aspect,
+      y: -(leftShoulder.y - 0.5) * frustumSize
+    };
+    const rightShoulderScreen = {
+      x: (rightShoulder.x - 0.5) * frustumSize * aspect,
+      y: -(rightShoulder.y - 0.5) * frustumSize
+    };
 
-    // Smoothly interpolate position
-    this.model.position.x += (x - this.model.position.x) * this.lerpFactor;
-    this.model.position.y += (y - this.model.position.y) * this.lerpFactor;
+    // Tâm vai thực
+    const realShoulderCenterX = (leftShoulderScreen.x + rightShoulderScreen.x) / 2;
+    const realShoulderCenterY = (leftShoulderScreen.y + rightShoulderScreen.y) / 2;
 
-    // Estimate scale based on shoulder width (leftShoulder/rightShoulder already defined above)
-    if (leftShoulder && rightShoulder) {
-      const shoulderWidth = Math.abs(leftShoulder.x - rightShoulder.x);
-      // Scale based on shoulder width to cover user's body
-      // shoulderWidth is typically 0.2-0.4, model bounds are ~72 units
-      const scale = shoulderWidth * 0.08; // Adjusted for better fit
-      const targetScale = Math.max(0.008, Math.min(0.03, scale));
+    // Khoảng cách vai thực (trong tọa độ Three.js)
+    const realShoulderWidth = Math.abs(leftShoulderScreen.x - rightShoulderScreen.x);
 
-      this.model.scale.x +=
-        (targetScale - this.model.scale.x) * this.lerpFactor * 0.5;
-      this.model.scale.y +=
-        (targetScale - this.model.scale.y) * this.lerpFactor * 0.5;
-      this.model.scale.z +=
-        (targetScale - this.model.scale.z) * this.lerpFactor * 0.5;
+    // === TÍNH TOÁN SCALE ===
+    // Chiều rộng vai của model gốc (điều chỉnh giá trị này theo model thực tế)
+    // Đây là khoảng cách giữa 2 khớp vai trong model khi scale = 1
+    const MODEL_SHOULDER_WIDTH = 1.0; // Tăng để giảm scale
+
+    // Scale để vai model khớp với vai thực
+    const targetScale = realShoulderWidth / MODEL_SHOULDER_WIDTH;
+    const clampedScale = Math.max(0.5, Math.min(3.0, targetScale));
+
+    // === TÍNH TOÁN VỊ TRÍ ===
+    // Đặt model sao cho TÂM VAI của model khớp với TÂM VAI thực
+    // Vì model có origin ở Hips, ta cần tính offset từ Hips đến vai
+
+    // Offset từ Hips đến tâm vai trong model gốc (khi scale = 1)
+    // Đây là khoảng cách dọc từ hông lên vai trong model
+    const MODEL_HIP_TO_SHOULDER_Y = 0.51; // Tinh chỉnh để vai khớp chính xác
+
+    // Vị trí Hips cần đặt = Vị trí vai thực - offset (đã scale)
+    const hipsPosX = realShoulderCenterX;
+    const hipsPosY = realShoulderCenterY - (MODEL_HIP_TO_SHOULDER_Y * clampedScale);
+
+    // === DEBUG LOG ===
+    if (!this._debugCounter) this._debugCounter = 0;
+    this._debugCounter++;
+    if (this._debugCounter % 60 === 0) {
+      console.log('[JOINT ALIGN DEBUG]', {
+        realShoulderWidth: realShoulderWidth.toFixed(3),
+        targetScale: targetScale.toFixed(3),
+        clampedScale: clampedScale.toFixed(3),
+        realShoulderCenter: `(${realShoulderCenterX.toFixed(3)}, ${realShoulderCenterY.toFixed(3)})`,
+        hipsPos: `(${hipsPosX.toFixed(3)}, ${hipsPosY.toFixed(3)})`,
+        // Debug landmarks
+        leftShoulder: `(${leftShoulder.x.toFixed(3)}, ${leftShoulder.y.toFixed(3)})`,
+        rightShoulder: `(${rightShoulder.x.toFixed(3)}, ${rightShoulder.y.toFixed(3)})`,
+      });
     }
+
+    // === ÁP DỤNG VỚI SMOOTH INTERPOLATION ===
+    const posLerp = this.lerpFactor;
+    const scaleLerp = this.lerpFactor * 0.5;
+
+    // Cập nhật vị trí
+    this.model.position.x += (hipsPosX - this.model.position.x) * posLerp;
+    this.model.position.y += (hipsPosY - this.model.position.y) * posLerp;
+
+    // Cập nhật scale (giữ X âm để mirror)
+    this.model.scale.x += (-clampedScale - this.model.scale.x) * scaleLerp;
+    this.model.scale.y += (clampedScale - this.model.scale.y) * scaleLerp;
+    this.model.scale.z += (clampedScale - this.model.scale.z) * scaleLerp;
   }
 
   /**
