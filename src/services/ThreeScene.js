@@ -67,11 +67,23 @@ export class ThreeScene {
     this.isInitialized = false;
     this.modelLoaded = false;
 
-    // Interpolation factor for smooth animation
-    this.lerpFactor = 0.3;
+    // Interpolation factor for smooth animation (increased for responsiveness)
+    this.lerpFactor = 0.5;
 
     // Store target quaternions for interpolation
     this.targetQuaternions = {};
+
+    // Debug/Calibration parameters - adjustable via GUI
+    this.debugConfig = {
+      scaleMultiplier: 2.5,      // Scale boost factor
+      positionOffsetX: 0,        // X position adjustment
+      positionOffsetY: 0.3,      // Y position adjustment (move up)
+      shoulderWidthBase: 0.35,   // Model's base shoulder width in world units
+      hipToShoulderRatio: 0.51,  // Vertical offset ratio
+    };
+
+    // Track if debug GUI is initialized
+    this.debugGUIInitialized = false;
   }
 
   /**
@@ -304,10 +316,17 @@ export class ThreeScene {
       this.applyBoneRotation("hips", poseRig.Hips);
       this.applyBoneRotation("spine", poseRig.Spine);
 
+      // Xoay vai (Cần thiết cho arm tracking)
+      if (poseRig.LeftShoulder) {
+        this.applyBoneRotation("leftShoulder", poseRig.LeftShoulder);
+      }
+      if (poseRig.RightShoulder) {
+        this.applyBoneRotation("rightShoulder", poseRig.RightShoulder);
+      }
+
       // Xoay tay (Quan trọng nhất)
       this.applyBoneRotation("leftUpperArm", poseRig.LeftUpperArm);
       this.applyBoneRotation("leftLowerArm", poseRig.LeftLowerArm);
-      // Bàn tay (nếu muốn chi tiết)
       this.applyBoneRotation("leftHand", poseRig.LeftHand);
 
       this.applyBoneRotation("rightUpperArm", poseRig.RightUpperArm);
@@ -366,6 +385,7 @@ export class ThreeScene {
   /**
    * Update model position and scale to align with body landmarks
    * Căn chỉnh model dựa trên điểm VAI (không phải tâm torso)
+   * Uses debugConfig for real-time calibration
    */
   updateHipPosition(landmarks, videoWidth, videoHeight) {
     if (!this.model) return;
@@ -373,12 +393,6 @@ export class ThreeScene {
     // Get key landmarks
     const leftShoulder = landmarks[11];
     const rightShoulder = landmarks[12];
-    const leftHip = landmarks[23];
-    const rightHip = landmarks[24];
-    const leftElbow = landmarks[13];
-    const rightElbow = landmarks[14];
-    const leftWrist = landmarks[15];
-    const rightWrist = landmarks[16];
 
     if (!leftShoulder || !rightShoulder) return;
 
@@ -407,40 +421,29 @@ export class ThreeScene {
     // Khoảng cách vai thực (trong tọa độ Three.js)
     const realShoulderWidth = Math.abs(leftShoulderScreen.x - rightShoulderScreen.x);
 
-    // === TÍNH TOÁN SCALE ===
-    // Chiều rộng vai của model gốc (điều chỉnh giá trị này theo model thực tế)
-    // Đây là khoảng cách giữa 2 khớp vai trong model khi scale = 1
-    const MODEL_SHOULDER_WIDTH = 1.0; // Tăng để giảm scale
+    // === TÍNH TOÁN SCALE (using debugConfig) ===
+    const MODEL_SHOULDER_WIDTH = this.debugConfig.shoulderWidthBase;
 
-    // Scale để vai model khớp với vai thực
-    const targetScale = realShoulderWidth / MODEL_SHOULDER_WIDTH;
-    const clampedScale = Math.max(0.5, Math.min(3.0, targetScale));
+    // Scale với multiplier từ GUI
+    const rawScale = realShoulderWidth / MODEL_SHOULDER_WIDTH;
+    const targetScale = rawScale * this.debugConfig.scaleMultiplier;
+    const clampedScale = Math.max(0.5, Math.min(5.0, targetScale));
 
-    // === TÍNH TOÁN VỊ TRÍ ===
-    // Đặt model sao cho TÂM VAI của model khớp với TÂM VAI thực
-    // Vì model có origin ở Hips, ta cần tính offset từ Hips đến vai
+    // === TÍNH TOÁN VỊ TRÍ (using debugConfig) ===
+    const MODEL_HIP_TO_SHOULDER_Y = this.debugConfig.hipToShoulderRatio;
 
-    // Offset từ Hips đến tâm vai trong model gốc (khi scale = 1)
-    // Đây là khoảng cách dọc từ hông lên vai trong model
-    const MODEL_HIP_TO_SHOULDER_Y = 0.51; // Tinh chỉnh để vai khớp chính xác
-
-    // Vị trí Hips cần đặt = Vị trí vai thực - offset (đã scale)
-    const hipsPosX = realShoulderCenterX;
-    const hipsPosY = realShoulderCenterY - (MODEL_HIP_TO_SHOULDER_Y * clampedScale);
+    // Vị trí với offset từ GUI
+    const hipsPosX = realShoulderCenterX + this.debugConfig.positionOffsetX;
+    const hipsPosY = realShoulderCenterY - (MODEL_HIP_TO_SHOULDER_Y * clampedScale) + this.debugConfig.positionOffsetY;
 
     // === DEBUG LOG ===
     if (!this._debugCounter) this._debugCounter = 0;
     this._debugCounter++;
-    if (this._debugCounter % 60 === 0) {
-      console.log('[JOINT ALIGN DEBUG]', {
-        realShoulderWidth: realShoulderWidth.toFixed(3),
-        targetScale: targetScale.toFixed(3),
-        clampedScale: clampedScale.toFixed(3),
-        realShoulderCenter: `(${realShoulderCenterX.toFixed(3)}, ${realShoulderCenterY.toFixed(3)})`,
-        hipsPos: `(${hipsPosX.toFixed(3)}, ${hipsPosY.toFixed(3)})`,
-        // Debug landmarks
-        leftShoulder: `(${leftShoulder.x.toFixed(3)}, ${leftShoulder.y.toFixed(3)})`,
-        rightShoulder: `(${rightShoulder.x.toFixed(3)}, ${rightShoulder.y.toFixed(3)})`,
+    if (this._debugCounter % 120 === 0) {
+      console.log('[CALIBRATION]', {
+        scale: clampedScale.toFixed(2),
+        pos: `(${hipsPosX.toFixed(2)}, ${hipsPosY.toFixed(2)})`,
+        config: this.debugConfig
       });
     }
 
@@ -511,9 +514,115 @@ export class ThreeScene {
   }
 
   /**
+   * Initialize debug GUI for real-time calibration
+   */
+  initDebugGUI() {
+    if (this.debugGUIInitialized) return;
+
+    const panel = document.createElement('div');
+    panel.id = 'three-debug-panel';
+    panel.innerHTML = `
+      <style>
+        #three-debug-panel {
+          position: fixed;
+          bottom: 10px;
+          left: 10px;
+          background: rgba(0,0,0,0.85);
+          color: white;
+          padding: 15px;
+          border-radius: 8px;
+          font-family: 'Consolas', monospace;
+          font-size: 12px;
+          z-index: 9999;
+          min-width: 280px;
+        }
+        #three-debug-panel h4 {
+          margin: 0 0 12px 0;
+          color: #4ade80;
+        }
+        #three-debug-panel label {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin: 8px 0;
+        }
+        #three-debug-panel input[type="range"] {
+          width: 140px;
+        }
+        #three-debug-panel .value {
+          color: #60a5fa;
+          min-width: 45px;
+          text-align: right;
+        }
+      </style>
+      <h4>🎛️ Model Calibration</h4>
+      <label>
+        Scale: 
+        <input type="range" id="dbg-scale" min="0.5" max="5" step="0.1" value="${this.debugConfig.scaleMultiplier}">
+        <span class="value" id="dbg-scale-val">${this.debugConfig.scaleMultiplier}</span>
+      </label>
+      <label>
+        Offset X: 
+        <input type="range" id="dbg-x" min="-1" max="1" step="0.05" value="${this.debugConfig.positionOffsetX}">
+        <span class="value" id="dbg-x-val">${this.debugConfig.positionOffsetX}</span>
+      </label>
+      <label>
+        Offset Y: 
+        <input type="range" id="dbg-y" min="-1" max="1" step="0.05" value="${this.debugConfig.positionOffsetY}">
+        <span class="value" id="dbg-y-val">${this.debugConfig.positionOffsetY}</span>
+      </label>
+      <label>
+        Slerp: 
+        <input type="range" id="dbg-slerp" min="0.1" max="1" step="0.05" value="${this.lerpFactor}">
+        <span class="value" id="dbg-slerp-val">${this.lerpFactor}</span>
+      </label>
+      <label>
+        Shoulder Base: 
+        <input type="range" id="dbg-shoulder" min="0.1" max="1" step="0.05" value="${this.debugConfig.shoulderWidthBase}">
+        <span class="value" id="dbg-shoulder-val">${this.debugConfig.shoulderWidthBase}</span>
+      </label>
+    `;
+    document.body.appendChild(panel);
+
+    // Bind event handlers
+    const bindSlider = (id, callback) => {
+      const slider = document.getElementById(id);
+      const valSpan = document.getElementById(id + '-val');
+      slider.oninput = (e) => {
+        const val = parseFloat(e.target.value);
+        valSpan.textContent = val.toFixed(2);
+        callback(val);
+      };
+    };
+
+    bindSlider('dbg-scale', (v) => this.debugConfig.scaleMultiplier = v);
+    bindSlider('dbg-x', (v) => this.debugConfig.positionOffsetX = v);
+    bindSlider('dbg-y', (v) => this.debugConfig.positionOffsetY = v);
+    bindSlider('dbg-slerp', (v) => this.lerpFactor = v);
+    bindSlider('dbg-shoulder', (v) => this.debugConfig.shoulderWidthBase = v);
+
+    this.debugGUIInitialized = true;
+    console.log('[ThreeScene] Debug GUI initialized');
+  }
+
+  /**
+   * Remove debug GUI
+   */
+  removeDebugGUI() {
+    const panel = document.getElementById('three-debug-panel');
+    if (panel) {
+      panel.remove();
+    }
+    this.debugGUIInitialized = false;
+  }
+
+  /**
    * Dispose of all resources
    */
   dispose() {
+    // Remove debug GUI
+    this.removeDebugGUI();
+
     if (this.model) {
       this.scene.remove(this.model);
       if (child.isMesh) {

@@ -84,6 +84,9 @@ async function initScene() {
     modelLoaded.value = true;
     hasBones.value = bones.length > 0; // Only show canvas if we have bones
     emit("modelLoaded", bones);
+
+    // Initialize debug GUI for calibration
+    threeSceneInstance.value.initDebugGUI();
   } catch (error) {
     console.warn("[VirtualMirror] Model not found, running without 3D overlay");
     emit("modelError", error.message);
