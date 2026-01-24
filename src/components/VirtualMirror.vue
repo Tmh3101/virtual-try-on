@@ -1,41 +1,41 @@
 <script setup>
 /**
  * VirtualMirror.vue - Main Three.js scene component
- * 
+ *
  * Handles:
  * - Three.js canvas overlay
  * - Pose detection integration
  * - Debug skeleton overlay
  */
 
-import { ref, onMounted, onUnmounted, watch, markRaw, shallowRef } from 'vue';
-import { createThreeScene } from '../services/ThreeScene.js';
-import poseDetector from '../services/PoseDetector.js';
+import { ref, onMounted, onUnmounted, watch, markRaw, shallowRef } from "vue";
+import { createThreeScene } from "../services/ThreeScene.js";
+import poseDetector from "../services/PoseDetector.js";
 
 const props = defineProps({
   videoElement: {
     type: Object,
-    default: null
+    default: null,
   },
   videoWidth: {
     type: Number,
-    default: 640
+    default: 640,
   },
   videoHeight: {
     type: Number,
-    default: 480
+    default: 480,
   },
   debugMode: {
     type: Boolean,
-    default: false
+    default: false,
   },
   modelPath: {
     type: String,
-    default: '/models/shirt.glb'
-  }
+    default: "/models/outfit.glb",
+  },
 });
 
-const emit = defineEmits(['poseUpdate', 'modelLoaded', 'modelError']);
+const emit = defineEmits(["poseUpdate", "modelLoaded", "modelError"]);
 
 const containerRef = ref(null);
 const debugCanvasRef = ref(null);
@@ -49,12 +49,17 @@ const currentLandmarks = ref(null);
 // MediaPipe Pose landmark connections for debug drawing
 const POSE_CONNECTIONS = [
   [11, 12], // Shoulders
-  [11, 13], [13, 15], // Left arm
-  [12, 14], [14, 16], // Right arm
-  [11, 23], [12, 24], // Torso sides
+  [11, 13],
+  [13, 15], // Left arm
+  [12, 14],
+  [14, 16], // Right arm
+  [11, 23],
+  [12, 24], // Torso sides
   [23, 24], // Hips
-  [23, 25], [25, 27], // Left leg
-  [24, 26], [26, 28], // Right leg
+  [23, 25],
+  [25, 27], // Left leg
+  [24, 26],
+  [26, 28], // Right leg
 ];
 
 /**
@@ -62,24 +67,28 @@ const POSE_CONNECTIONS = [
  */
 async function initScene() {
   if (!containerRef.value) return;
-  
+
   // Create scene and mark it as raw to prevent Vue proxy
   const scene = createThreeScene();
   threeSceneInstance.value = markRaw(scene);
-  threeSceneInstance.value.init(containerRef.value, props.videoWidth, props.videoHeight);
-  
+  threeSceneInstance.value.init(
+    containerRef.value,
+    props.videoWidth,
+    props.videoHeight,
+  );
+
   // Try to load the model
   try {
     await threeSceneInstance.value.loadModel(props.modelPath);
     const bones = threeSceneInstance.value.getBoneNames();
     modelLoaded.value = true;
     hasBones.value = bones.length > 0; // Only show canvas if we have bones
-    emit('modelLoaded', bones);
+    emit("modelLoaded", bones);
   } catch (error) {
-    console.warn('[VirtualMirror] Model not found, running without 3D overlay');
-    emit('modelError', error.message);
+    console.warn("[VirtualMirror] Model not found, running without 3D overlay");
+    emit("modelError", error.message);
   }
-  
+
   // Start render loop
   startRenderLoop();
 }
@@ -89,40 +98,40 @@ async function initScene() {
  */
 async function startPoseDetection() {
   if (!props.videoElement || isDetecting.value) return;
-  
+
   try {
     await poseDetector.init();
-    
+
     // Subscribe to pose results
     poseDetector.onResults((results) => {
       currentLandmarks.value = results;
-      
+
       // Update 3D model pose
       if (threeSceneInstance.value && results.landmarks) {
         threeSceneInstance.value.updatePose(
           results.landmarks,
           results.worldLandmarks,
           props.videoWidth,
-          props.videoHeight
+          props.videoHeight,
         );
       }
-      
+
       // Draw debug overlay
       if (props.debugMode && results.landmarks) {
         drawDebugSkeleton(results.landmarks);
       }
-      
-      emit('poseUpdate', {
+
+      emit("poseUpdate", {
         landmarks: results.landmarks,
-        fps: results.fps
+        fps: results.fps,
       });
     });
-    
+
     await poseDetector.start(props.videoElement);
     isDetecting.value = true;
-    console.log('[VirtualMirror] Pose detection active');
+    console.log("[VirtualMirror] Pose detection active");
   } catch (error) {
-    console.error('[VirtualMirror] Failed to start pose detection:', error);
+    console.error("[VirtualMirror] Failed to start pose detection:", error);
   }
 }
 
@@ -132,31 +141,35 @@ async function startPoseDetection() {
 function drawDebugSkeleton(landmarks) {
   const canvas = debugCanvasRef.value;
   if (!canvas) return;
-  
-  const ctx = canvas.getContext('2d');
+
+  const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  
+
   if (!landmarks || landmarks.length === 0) return;
-  
+
   // Draw connections
-  ctx.strokeStyle = '#22c55e';
+  ctx.strokeStyle = "#22c55e";
   ctx.lineWidth = 3;
-  
+
   for (const [start, end] of POSE_CONNECTIONS) {
     const startPoint = landmarks[start];
     const endPoint = landmarks[end];
-    
-    if (startPoint && endPoint && 
-        startPoint.visibility > 0.5 && endPoint.visibility > 0.5) {
+
+    if (
+      startPoint &&
+      endPoint &&
+      startPoint.visibility > 0.5 &&
+      endPoint.visibility > 0.5
+    ) {
       ctx.beginPath();
       ctx.moveTo(startPoint.x * canvas.width, startPoint.y * canvas.height);
       ctx.lineTo(endPoint.x * canvas.width, endPoint.y * canvas.height);
       ctx.stroke();
     }
   }
-  
+
   // Draw landmark points
-  ctx.fillStyle = '#6366f1';
+  ctx.fillStyle = "#6366f1";
   for (const landmark of landmarks) {
     if (landmark.visibility > 0.5) {
       ctx.beginPath();
@@ -165,7 +178,7 @@ function drawDebugSkeleton(landmarks) {
         landmark.y * canvas.height,
         5,
         0,
-        2 * Math.PI
+        2 * Math.PI,
       );
       ctx.fill();
     }
@@ -195,11 +208,15 @@ function stopRenderLoop() {
 }
 
 // Watch for video element changes
-watch(() => props.videoElement, (newVideo) => {
-  if (newVideo) {
-    startPoseDetection();
-  }
-}, { immediate: true });
+watch(
+  () => props.videoElement,
+  (newVideo) => {
+    if (newVideo) {
+      startPoseDetection();
+    }
+  },
+  { immediate: true },
+);
 
 // Watch for dimension changes
 watch([() => props.videoWidth, () => props.videoHeight], ([width, height]) => {
@@ -209,12 +226,20 @@ watch([() => props.videoWidth, () => props.videoHeight], ([width, height]) => {
 });
 
 // Watch for debug mode changes
-watch(() => props.debugMode, (debug) => {
-  if (!debug && debugCanvasRef.value) {
-    const ctx = debugCanvasRef.value.getContext('2d');
-    ctx.clearRect(0, 0, debugCanvasRef.value.width, debugCanvasRef.value.height);
-  }
-});
+watch(
+  () => props.debugMode,
+  (debug) => {
+    if (!debug && debugCanvasRef.value) {
+      const ctx = debugCanvasRef.value.getContext("2d");
+      ctx.clearRect(
+        0,
+        0,
+        debugCanvasRef.value.width,
+        debugCanvasRef.value.height,
+      );
+    }
+  },
+);
 
 // Lifecycle
 onMounted(() => {
@@ -233,12 +258,12 @@ onUnmounted(() => {
 <template>
   <div class="virtual-mirror-container">
     <!-- Three.js container - visible only when model has bones for rigging -->
-    <div 
-      ref="containerRef" 
+    <div
+      ref="containerRef"
       class="three-container"
       :class="{ 'has-model': hasBones }"
     />
-    
+
     <!-- Debug skeleton overlay canvas -->
     <canvas
       v-if="debugMode"
@@ -299,4 +324,3 @@ onUnmounted(() => {
   background: transparent;
 }
 </style>
-

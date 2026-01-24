@@ -1,17 +1,17 @@
 <script setup>
 /**
  * App.vue - Main application component
- * 
+ *
  * Orchestrates:
  * - Video input and Three.js canvas layers
  * - Debug panel and mode
  * - Component communication
  */
 
-import { ref, computed } from 'vue';
-import VideoInput from './components/VideoInput.vue';
-import VirtualMirror from './components/VirtualMirror.vue';
-import DebugPanel from './components/DebugPanel.vue';
+import { ref, computed } from "vue";
+import VideoInput from "./components/VideoInput.vue";
+import VirtualMirror from "./components/VirtualMirror.vue";
+import DebugPanel from "./components/DebugPanel.vue";
 
 // Refs
 const videoInputRef = ref(null);
@@ -28,14 +28,14 @@ const boneCount = ref(0);
 const cameraError = ref(null);
 
 // Model path - place your .glb file here
-const modelPath = '/models/shirt.glb';
+const modelPath = "/models/outfit.glb";
 
 /**
  * Handle video ready event
  */
 function onVideoReady(video) {
   videoElement.value = video;
-  console.log('[App] Video ready');
+  console.log("[App] Video ready");
 }
 
 /**
@@ -67,7 +67,7 @@ function onPoseUpdate(data) {
 function onModelLoaded(bones) {
   modelLoaded.value = true;
   boneCount.value = bones.length;
-  console.log('[App] Model loaded with bones:', bones);
+  console.log("[App] Model loaded with bones:", bones);
 }
 
 /**
@@ -75,7 +75,7 @@ function onModelLoaded(bones) {
  */
 function onModelError(error) {
   modelLoaded.value = false;
-  console.warn('[App] Model error:', error);
+  console.warn("[App] Model error:", error);
 }
 
 /**
@@ -91,18 +91,18 @@ const containerStyle = computed(() => {
   const maxWidth = window.innerWidth;
   const maxHeight = window.innerHeight;
   const aspectRatio = videoWidth.value / videoHeight.value;
-  
+
   let width = maxWidth;
   let height = width / aspectRatio;
-  
+
   if (height > maxHeight) {
     height = maxHeight;
     width = height * aspectRatio;
   }
-  
+
   return {
-    width: width + 'px',
-    height: height + 'px'
+    width: width + "px",
+    height: height + "px",
   };
 });
 </script>
@@ -120,7 +120,7 @@ const containerStyle = computed(() => {
           @dimensions="onVideoDimensions"
           @error="onCameraError"
         />
-        
+
         <!-- Three.js / Virtual Mirror Layer (top) -->
         <VirtualMirror
           v-if="videoElement"
@@ -134,22 +134,25 @@ const containerStyle = computed(() => {
           @model-error="onModelError"
         />
       </div>
-      
+
       <!-- App Title -->
       <div class="title-container">
         <h1 class="app-title">Virtual Try-On</h1>
         <p class="app-subtitle">Move in front of your camera</p>
       </div>
-      
+
       <!-- Model not loaded warning -->
       <div v-if="!modelLoaded && videoElement" class="model-warning ui-panel">
         <p class="text-sm text-yellow-400 flex items-center gap-2">
           <span>⚠️</span>
-          <span>No 3D model loaded. Place a <code>.glb</code> file at <code>/public/models/shirt.glb</code></span>
+          <span
+            >No 3D model loaded. Place a <code>.glb</code> file at
+            <code>/public/models/outfit.glb</code></span
+          >
         </p>
       </div>
     </div>
-    
+
     <!-- Debug Panel -->
     <DebugPanel
       :fps="fps"
